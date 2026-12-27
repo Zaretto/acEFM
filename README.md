@@ -158,6 +158,12 @@ DCS passes pilot inputs to the EFM through `ed_fm_set_command(command, value)`, 
 
 The iCommand codes are defined in `flyt-EFM-dcsJSBSim/iCommands.h`, generated from [DCS-OpenSource/LuaToolsPlugin](https://github.com/DCS-OpenSource/LuaToolsPlugin) (`iCommands.lua`).
 
+The header is committed, so a build needs none of the following. To regenerate it when the upstream list changes you need Python 3.6 or later (standard library only) and network access to GitHub; the script downloads the latest `iCommands.lua`.
+
+```powershell
+python gen_icommands_header.py
+```
+
 Each `<command>` maps one iCommand to one JSBSim property. A command may appear multiple times to drive several properties (e.g. a common throttle feeding each engine).
 
 Nodes as follows
