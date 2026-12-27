@@ -21,6 +21,10 @@
       <xs:element name="classification" type="xs:string" minOccurs="0"/>
       <xs:element name="company" type="xs:string" minOccurs="0"/>
       <xs:element name="logo" type="xs:string" minOccurs="0"/>
+      <!-- How many reference figures the document covers are held out -->
+      <xs:element name="held-out" type="xs:string" minOccurs="0"/>
+      <!-- Present when a group report holds only some of the group's tests -->
+      <xs:element name="partial-run" type="xs:string" minOccurs="0"/>
     </xs:all>
   </xs:complexType>
 
@@ -35,7 +39,7 @@
   </xs:complexType>
 
   <!-- ================================================================== -->
-  <!-- Property result — CSV baseline comparison                           -->
+  <!-- Property result: CSV recording comparison                          -->
   <!-- ================================================================== -->
   <xs:complexType name="propertyResultType">
     <xs:attribute name="name" type="xs:string" use="required"/>
@@ -44,7 +48,7 @@
     <xs:attribute name="passed" type="xs:boolean" use="required"/>
     <xs:attribute name="tol-abs" type="xs:double"/>
     <xs:attribute name="tol-rel" type="xs:double"/>
-    <xs:attribute name="baseline-at-max" type="xs:double"/>
+    <xs:attribute name="recording-at-max" type="xs:double"/>
   </xs:complexType>
 
   <!-- ================================================================== -->
@@ -58,6 +62,13 @@
     <xs:attribute name="passed" type="xs:boolean" use="required"/>
     <xs:attribute name="time" type="xs:double"/>
     <xs:attribute name="message" type="xs:string"/>
+    <!-- Reference row id, on a check that asserts a reference figure -->
+    <xs:attribute name="ref" type="xs:string"/>
+    <!-- Evidence of that row -->
+    <xs:attribute name="evidence" type="xs:string"/>
+    <!-- "not met" when a check without a ref in the same event failed or
+         could not be evaluated, so that this one is no evidence -->
+    <xs:attribute name="condition" type="xs:string"/>
   </xs:complexType>
 
   <!-- ================================================================== -->
@@ -195,6 +206,55 @@
   </xs:complexType>
 
   <!-- ================================================================== -->
+  <!-- Elements of the root of autotest.xml. That file has no namespace,   -->
+  <!-- so these declarations describe the elements' attributes and do not  -->
+  <!-- validate autotest.xml.                                              -->
+  <!-- ================================================================== -->
+  <xs:element name="reference-data">
+    <xs:complexType>
+      <!-- CSV file, relative to the autotest directory -->
+      <xs:attribute name="file" type="xs:string" use="required"/>
+      <!-- A row dated on or after this day stops the suite -->
+      <xs:attribute name="cutoff" type="xs:date" use="required"/>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- ================================================================== -->
+  <!-- Reference point: how the model stands against one reference row     -->
+  <!-- ================================================================== -->
+  <xs:complexType name="referencePointType">
+    <xs:attribute name="ref" type="xs:string" use="required"/>
+    <xs:attribute name="test" type="xs:string" use="required"/>
+    <xs:attribute name="figure" type="xs:string" use="required"/>
+    <!-- The figure as given, and as the check asserts it -->
+    <xs:attribute name="reference" type="xs:string" use="required"/>
+    <xs:attribute name="value" type="xs:string" use="required"/>
+    <xs:attribute name="limit" type="xs:string" use="required"/>
+    <!-- Model and error are absent when the check did not run or could not
+         be evaluated -->
+    <xs:attribute name="model" type="xs:string"/>
+    <xs:attribute name="error" type="xs:string"/>
+    <xs:attribute name="result" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="pass"/>
+          <xs:enumeration value="within limit, fitted"/>
+          <xs:enumeration value="not met"/>
+          <xs:enumeration value="not met, declared"/>
+          <xs:enumeration value="not run"/>
+          <xs:enumeration value="condition not met"/>
+          <xs:enumeration value="not evaluated"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="evidence" type="xs:string" use="required"/>
+    <!-- What a held-out row is evidence of -->
+    <xs:attribute name="tests" type="xs:string"/>
+    <!-- Why a declared deviation stands -->
+    <xs:attribute name="reason" type="xs:string"/>
+  </xs:complexType>
+
+  <!-- ================================================================== -->
   <!-- Root: autotest-report (per-group)                                   -->
   <!-- ================================================================== -->
   <xs:element name="autotest-report">
@@ -202,6 +262,14 @@
       <xs:sequence>
         <xs:element name="metadata" type="at:metadataType"/>
         <xs:element name="summary" type="at:summaryType"/>
+        <xs:element name="reference-points" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="point" type="at:referencePointType"
+                          maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
         <xs:element name="test" type="at:testType"
                     minOccurs="0" maxOccurs="unbounded"/>
       </xs:sequence>

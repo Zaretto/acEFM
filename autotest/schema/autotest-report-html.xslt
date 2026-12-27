@@ -54,6 +54,8 @@
         .summary-bar .stat { font-size: 20px; font-weight: bold; }
         .summary-bar .stat-label { font-size: 11px; color: #666;
                                     text-transform: uppercase; }
+        .partial-run { font-weight: bold; margin-bottom: 12px; }
+
         .pass { color: #1A7A1A; }
         .fail { color: #CC0000; }
 
@@ -85,6 +87,17 @@
         table.data tr:nth-child(even) { background: #f8f8f8; }
         table.data .prop-name { font-family: 'Consolas', 'Monaco', monospace;
                                 font-size: 12px; word-break: break-all; }
+
+        /* Reference data */
+        .reference-section { background: #fff; border: 1px solid #ddd;
+                             border-radius: 4px; padding: 10px 16px;
+                             margin-bottom: 20px; }
+        /* Ids in the reference table wrap at their hyphens */
+        table.reference .prop-name { word-break: normal;
+                                     overflow-wrap: break-word; }
+        .held-out-count { margin: 6px 0; }
+        table.data .subheading td { font-weight: bold; color: #1B3A5C; }
+        .note { font-size: 12px; font-style: italic; color: #555; }
 
         .section-title { font-size: 13px; font-weight: bold; color: #1B3A5C;
                          margin: 10px 0 4px; border-bottom: 1px solid #ddd;
@@ -162,6 +175,12 @@
           <tr><td class="label">Classification</td><td><xsl:value-of select="at:metadata/at:classification"/></td></tr>
         </table>
 
+        <xsl:if test="at:metadata/at:partial-run">
+          <div class="partial-run">
+            <xsl:value-of select="at:metadata/at:partial-run"/>
+          </div>
+        </xsl:if>
+
         <!-- Summary -->
         <div class="summary-bar">
           <div>
@@ -193,6 +212,8 @@
             <div class="stat-label">Total</div>
           </div>
         </div>
+
+        <xsl:apply-templates select="at:reference-points"/>
 
         <!-- Test cards -->
         <xsl:for-each select="at:test">
@@ -236,49 +257,6 @@
                 </div>
               </xsl:if>
 
-              <!-- Property results -->
-              <xsl:if test="at:property-results/at:property">
-                <div class="section-title">Property Results</div>
-                <table class="data">
-                  <tr>
-                    <th>Property</th><th>Max Delta</th><th>Tol (abs)</th>
-                    <th>Tol (rel)</th><th>Baseline</th><th>Result</th>
-                  </tr>
-                  <xsl:for-each select="at:property-results/at:property">
-                    <tr>
-                      <td class="prop-name"><xsl:value-of select="@name"/></td>
-                      <td><xsl:value-of select="@max-delta"/></td>
-                      <td><xsl:choose>
-                        <xsl:when test="@tol-abs"><xsl:value-of select="@tol-abs"/></xsl:when>
-                        <xsl:otherwise>&#8212;</xsl:otherwise>
-                      </xsl:choose></td>
-                      <td><xsl:choose>
-                        <xsl:when test="@tol-rel"><xsl:value-of select="@tol-rel"/></xsl:when>
-                        <xsl:otherwise>&#8212;</xsl:otherwise>
-                      </xsl:choose></td>
-                      <td><xsl:choose>
-                        <xsl:when test="@baseline-at-max"><xsl:value-of select="@baseline-at-max"/></xsl:when>
-                        <xsl:otherwise>&#8212;</xsl:otherwise>
-                      </xsl:choose></td>
-                      <td>
-                        <xsl:attribute name="class">
-                          <xsl:choose>
-                            <xsl:when test="@passed = 'true'">pass</xsl:when>
-                            <xsl:otherwise>fail</xsl:otherwise>
-                          </xsl:choose>
-                        </xsl:attribute>
-                        <strong>
-                          <xsl:choose>
-                            <xsl:when test="@passed = 'true'">PASS</xsl:when>
-                            <xsl:otherwise>FAIL</xsl:otherwise>
-                          </xsl:choose>
-                        </strong>
-                      </td>
-                    </tr>
-                  </xsl:for-each>
-                </table>
-              </xsl:if>
-
               <!-- Check Events: each event carrying checks must have fired -->
               <xsl:if test="at:check-events/at:check-event">
                 <div class="section-title">Check Events</div>
@@ -312,7 +290,7 @@
               <!-- Event Checks -->
               <xsl:if test="at:check-results/at:check">
                 <div class="section-title">Event Checks</div>
-                <table class="data">
+                <table class="data checks">
                   <tr>
                     <th>Property</th><th>Time</th><th>Expected</th>
                     <th>Actual</th><th>Tolerance</th><th>Result</th><th>Message</th>
@@ -328,18 +306,24 @@
                       <td><xsl:value-of select="@actual"/></td>
                       <td><xsl:value-of select="@tolerance"/></td>
                       <td>
+                        <!-- A fitted check is not shown in the pass colour -->
                         <xsl:attribute name="class">
                           <xsl:choose>
-                            <xsl:when test="@passed = 'true'">pass</xsl:when>
-                            <xsl:otherwise>fail</xsl:otherwise>
+                            <xsl:when test="@passed != 'true' or @condition">fail</xsl:when>
+                            <xsl:when test="not(@evidence = 'fitted')">pass</xsl:when>
                           </xsl:choose>
                         </xsl:attribute>
                         <strong>
                           <xsl:choose>
+                            <xsl:when test="@condition">condition not met</xsl:when>
                             <xsl:when test="@passed = 'true'">PASS</xsl:when>
                             <xsl:otherwise>FAIL</xsl:otherwise>
                           </xsl:choose>
                         </strong>
+                        <xsl:choose>
+                          <xsl:when test="@evidence = 'held-out'">, held out</xsl:when>
+                          <xsl:when test="@evidence">, <xsl:value-of select="@evidence"/></xsl:when>
+                        </xsl:choose>
                       </td>
                       <td><xsl:value-of select="@message"/></td>
                     </tr>
@@ -387,6 +371,52 @@
                 </xsl:for-each>
               </xsl:if>
 
+              <xsl:if test="at:property-results/at:property or at:plots/at:plot">
+                <div class="section-title">Regression against recordings</div>
+              </xsl:if>
+
+              <!-- Property results -->
+              <xsl:if test="at:property-results/at:property">
+                <table class="data">
+                  <tr>
+                    <th>Property</th><th>Max Delta</th><th>Tol (abs)</th>
+                    <th>Tol (rel)</th><th>Recording</th><th>Result</th>
+                  </tr>
+                  <xsl:for-each select="at:property-results/at:property">
+                    <tr>
+                      <td class="prop-name"><xsl:value-of select="@name"/></td>
+                      <td><xsl:value-of select="@max-delta"/></td>
+                      <td><xsl:choose>
+                        <xsl:when test="@tol-abs"><xsl:value-of select="@tol-abs"/></xsl:when>
+                        <xsl:otherwise>&#8212;</xsl:otherwise>
+                      </xsl:choose></td>
+                      <td><xsl:choose>
+                        <xsl:when test="@tol-rel"><xsl:value-of select="@tol-rel"/></xsl:when>
+                        <xsl:otherwise>&#8212;</xsl:otherwise>
+                      </xsl:choose></td>
+                      <td><xsl:choose>
+                        <xsl:when test="@recording-at-max"><xsl:value-of select="@recording-at-max"/></xsl:when>
+                        <xsl:otherwise>&#8212;</xsl:otherwise>
+                      </xsl:choose></td>
+                      <td>
+                        <xsl:attribute name="class">
+                          <xsl:choose>
+                            <xsl:when test="@passed = 'true'">pass</xsl:when>
+                            <xsl:otherwise>fail</xsl:otherwise>
+                          </xsl:choose>
+                        </xsl:attribute>
+                        <strong>
+                          <xsl:choose>
+                            <xsl:when test="@passed = 'true'">PASS</xsl:when>
+                            <xsl:otherwise>FAIL</xsl:otherwise>
+                          </xsl:choose>
+                        </strong>
+                      </td>
+                    </tr>
+                  </xsl:for-each>
+                </table>
+              </xsl:if>
+
               <!-- Plot -->
               <xsl:for-each select="at:plots/at:plot">
                 <div class="plot-title">
@@ -411,6 +441,68 @@
       </script>
     </body>
     </html>
+  </xsl:template>
+
+  <!-- Held-out rows first; fitted rows last, under their own heading -->
+  <xsl:template match="at:reference-points">
+    <div class="reference-section">
+      <div class="section-title">Validation against reference data</div>
+      <div class="held-out-count">
+        <xsl:value-of select="../at:metadata/at:held-out"/>
+      </div>
+      <table class="data reference">
+        <tr>
+          <th>Figure</th><th>Reference</th><th>Checked as</th><th>Model</th>
+          <th>Error</th><th>Limit</th><th>Evidence</th><th>Result</th>
+        </tr>
+        <xsl:apply-templates select="at:point[@evidence = 'held-out']"/>
+        <xsl:if test="at:point[@evidence = 'fitted']">
+          <tr class="subheading">
+            <td colspan="8">Fitted: the model was tuned to these figures, so they are not independent evidence</td>
+          </tr>
+          <xsl:apply-templates select="at:point[@evidence = 'fitted']"/>
+        </xsl:if>
+      </table>
+    </div>
+  </xsl:template>
+
+  <xsl:template match="at:point">
+    <tr>
+      <td class="prop-name">
+        <xsl:value-of select="@figure"/>
+        <!-- Rows of one figure are told apart by their ids -->
+        <xsl:if test="@ref != @figure">
+          <div class="note"><xsl:value-of select="@ref"/></div>
+        </xsl:if>
+      </td>
+      <td><xsl:value-of select="@reference"/></td>
+      <td><xsl:value-of select="@value"/></td>
+      <td><xsl:value-of select="@model"/></td>
+      <td><xsl:value-of select="@error"/></td>
+      <td><xsl:value-of select="@limit"/></td>
+      <td>
+        <xsl:choose>
+          <xsl:when test="@evidence = 'held-out'">held out</xsl:when>
+          <xsl:otherwise><xsl:value-of select="@evidence"/></xsl:otherwise>
+        </xsl:choose>
+        <xsl:if test="@tests">
+          <div class="note"><xsl:value-of select="@tests"/></div>
+        </xsl:if>
+      </td>
+      <td>
+        <!-- Only a met held-out figure is shown in the pass colour -->
+        <xsl:attribute name="class">
+          <xsl:choose>
+            <xsl:when test="@result = 'pass'">pass</xsl:when>
+            <xsl:when test="contains(@result, 'not ')">fail</xsl:when>
+          </xsl:choose>
+        </xsl:attribute>
+        <strong><xsl:value-of select="@result"/></strong>
+        <xsl:if test="@reason">
+          <div class="note"><xsl:value-of select="@reason"/></div>
+        </xsl:if>
+      </td>
+    </tr>
   </xsl:template>
 
 </xsl:stylesheet>

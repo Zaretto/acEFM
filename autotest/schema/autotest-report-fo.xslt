@@ -218,6 +218,12 @@
             </fo:table-body>
           </fo:table>
 
+          <xsl:if test="at:metadata/at:partial-run">
+            <fo:block font-weight="bold" margin-bottom="2mm">
+              <xsl:value-of select="at:metadata/at:partial-run"/>
+            </fo:block>
+          </xsl:if>
+
           <!-- Summary -->
           <fo:block font-size="10pt" font-weight="bold" color="{$navy}"
                     margin-bottom="2mm" margin-top="2mm">
@@ -267,6 +273,8 @@
             </fo:table-body>
           </fo:table>
 
+          <xsl:apply-templates select="at:reference-points"/>
+
           <!-- Per-test sections -->
           <xsl:apply-templates select="at:test"/>
 
@@ -274,6 +282,110 @@
         </fo:flow>
       </fo:page-sequence>
     </fo:root>
+  </xsl:template>
+
+  <!-- ============================================================ -->
+  <!-- Reference data: held-out rows first, fitted rows last         -->
+  <!-- ============================================================ -->
+  <xsl:template match="at:reference-points">
+    <fo:block font-size="10pt" font-weight="bold" color="{$navy}"
+              margin-bottom="2mm" margin-top="2mm"
+              keep-with-next.within-page="always">
+      Validation against reference data
+    </fo:block>
+    <fo:block margin-bottom="2mm" keep-with-next.within-page="always">
+      <xsl:value-of select="../at:metadata/at:held-out"/>
+    </fo:block>
+    <fo:table table-layout="fixed" width="100%" margin-bottom="4mm">
+      <fo:table-column column-width="20%"/>
+      <fo:table-column column-width="10%"/>
+      <fo:table-column column-width="10%"/>
+      <fo:table-column column-width="10%"/>
+      <fo:table-column column-width="14%"/>
+      <fo:table-column column-width="11%"/>
+      <fo:table-column column-width="13%"/>
+      <fo:table-column column-width="12%"/>
+      <fo:table-header>
+        <fo:table-row background-color="{$navy}" color="white">
+          <fo:table-cell padding="2pt"><fo:block font-weight="bold">Figure</fo:block></fo:table-cell>
+          <fo:table-cell padding="2pt"><fo:block font-weight="bold">Reference</fo:block></fo:table-cell>
+          <fo:table-cell padding="2pt"><fo:block font-weight="bold">Checked as</fo:block></fo:table-cell>
+          <fo:table-cell padding="2pt"><fo:block font-weight="bold">Model</fo:block></fo:table-cell>
+          <fo:table-cell padding="2pt"><fo:block font-weight="bold">Error</fo:block></fo:table-cell>
+          <fo:table-cell padding="2pt"><fo:block font-weight="bold">Limit</fo:block></fo:table-cell>
+          <fo:table-cell padding="2pt"><fo:block font-weight="bold">Evidence</fo:block></fo:table-cell>
+          <fo:table-cell padding="2pt"><fo:block font-weight="bold">Result</fo:block></fo:table-cell>
+        </fo:table-row>
+      </fo:table-header>
+      <fo:table-body>
+        <xsl:apply-templates select="at:point[@evidence = 'held-out']"/>
+        <xsl:if test="at:point[@evidence = 'fitted']">
+          <fo:table-row keep-with-next.within-page="always">
+            <fo:table-cell number-columns-spanned="8" padding="3pt">
+              <fo:block font-weight="bold" color="{$navy}">
+                <xsl:text>Fitted: the model was tuned to these figures, so they are not independent evidence</xsl:text>
+              </fo:block>
+            </fo:table-cell>
+          </fo:table-row>
+          <xsl:apply-templates select="at:point[@evidence = 'fitted']"/>
+        </xsl:if>
+      </fo:table-body>
+    </fo:table>
+  </xsl:template>
+
+  <xsl:template match="at:point">
+    <fo:table-row keep-together.within-page="always">
+      <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+        <fo:block wrap-option="wrap"><xsl:value-of select="@figure"/></fo:block>
+        <!-- Rows of one figure are told apart by their ids -->
+        <xsl:if test="@ref != @figure">
+          <fo:block font-style="italic" wrap-option="wrap"><xsl:value-of select="@ref"/></fo:block>
+        </xsl:if>
+      </fo:table-cell>
+      <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+        <fo:block wrap-option="wrap"><xsl:value-of select="@reference"/></fo:block>
+      </fo:table-cell>
+      <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+        <fo:block wrap-option="wrap"><xsl:value-of select="@value"/></fo:block>
+      </fo:table-cell>
+      <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+        <fo:block wrap-option="wrap"><xsl:value-of select="@model"/></fo:block>
+      </fo:table-cell>
+      <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+        <fo:block wrap-option="wrap"><xsl:value-of select="@error"/></fo:block>
+      </fo:table-cell>
+      <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+        <fo:block wrap-option="wrap"><xsl:value-of select="@limit"/></fo:block>
+      </fo:table-cell>
+      <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+        <fo:block>
+          <xsl:choose>
+            <xsl:when test="@evidence = 'held-out'">held out</xsl:when>
+            <xsl:otherwise><xsl:value-of select="@evidence"/></xsl:otherwise>
+          </xsl:choose>
+        </fo:block>
+        <xsl:if test="@tests">
+          <fo:block font-style="italic"><xsl:value-of select="@tests"/></fo:block>
+        </xsl:if>
+      </fo:table-cell>
+      <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+        <fo:block font-weight="bold">
+          <!-- Only a met held-out figure is shown in the pass colour -->
+          <xsl:choose>
+            <xsl:when test="@result = 'pass'">
+              <xsl:attribute name="color"><xsl:value-of select="$green"/></xsl:attribute>
+            </xsl:when>
+            <xsl:when test="contains(@result, 'not ')">
+              <xsl:attribute name="color"><xsl:value-of select="$red"/></xsl:attribute>
+            </xsl:when>
+          </xsl:choose>
+          <xsl:value-of select="@result"/>
+        </fo:block>
+        <xsl:if test="@reason">
+          <fo:block font-style="italic"><xsl:value-of select="@reason"/></fo:block>
+        </xsl:if>
+      </fo:table-cell>
+    </fo:table-row>
   </xsl:template>
 
   <!-- ============================================================ -->
@@ -343,86 +455,6 @@
     </xsl:if>
 
     </fo:block><!-- end keep-together header block -->
-
-    <!-- Property results table (all properties) -->
-    <xsl:if test="at:property-results/at:property">
-      <fo:block font-size="9pt" font-weight="bold" color="{$navy}"
-                margin-bottom="1mm">
-        Property Results
-      </fo:block>
-      <fo:table table-layout="fixed" width="100%" border="0.5pt solid #999999"
-                margin-bottom="3mm">
-        <fo:table-column column-width="35%"/>
-        <fo:table-column column-width="13%"/>
-        <fo:table-column column-width="13%"/>
-        <fo:table-column column-width="13%"/>
-        <fo:table-column column-width="13%"/>
-        <fo:table-column column-width="13%"/>
-        <fo:table-header>
-          <fo:table-row background-color="{$navy}" color="white">
-            <fo:table-cell padding="2pt"><fo:block font-weight="bold">Property</fo:block></fo:table-cell>
-            <fo:table-cell padding="2pt"><fo:block font-weight="bold">Max Delta</fo:block></fo:table-cell>
-            <fo:table-cell padding="2pt"><fo:block font-weight="bold">Tol (abs)</fo:block></fo:table-cell>
-            <fo:table-cell padding="2pt"><fo:block font-weight="bold">Tol (rel)</fo:block></fo:table-cell>
-            <fo:table-cell padding="2pt"><fo:block font-weight="bold">Baseline</fo:block></fo:table-cell>
-            <fo:table-cell padding="2pt"><fo:block font-weight="bold">Result</fo:block></fo:table-cell>
-          </fo:table-row>
-        </fo:table-header>
-        <fo:table-body>
-          <xsl:for-each select="at:property-results/at:property">
-            <fo:table-row>
-              <xsl:if test="position() mod 2 = 0">
-                <xsl:attribute name="background-color"><xsl:value-of select="$light-grey"/></xsl:attribute>
-              </xsl:if>
-              <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
-                <fo:block font-size="7pt"><xsl:value-of select="@name"/></fo:block>
-              </fo:table-cell>
-              <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
-                <fo:block><xsl:value-of select="@max-delta"/></fo:block>
-              </fo:table-cell>
-              <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
-                <fo:block>
-                  <xsl:choose>
-                    <xsl:when test="@tol-abs"><xsl:value-of select="@tol-abs"/></xsl:when>
-                    <xsl:otherwise>—</xsl:otherwise>
-                  </xsl:choose>
-                </fo:block>
-              </fo:table-cell>
-              <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
-                <fo:block>
-                  <xsl:choose>
-                    <xsl:when test="@tol-rel"><xsl:value-of select="@tol-rel"/></xsl:when>
-                    <xsl:otherwise>—</xsl:otherwise>
-                  </xsl:choose>
-                </fo:block>
-              </fo:table-cell>
-              <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
-                <fo:block>
-                  <xsl:choose>
-                    <xsl:when test="@baseline-at-max"><xsl:value-of select="@baseline-at-max"/></xsl:when>
-                    <xsl:otherwise>—</xsl:otherwise>
-                  </xsl:choose>
-                </fo:block>
-              </fo:table-cell>
-              <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
-                <fo:block font-weight="bold">
-                  <xsl:attribute name="color">
-                    <xsl:choose>
-                      <xsl:when test="@passed = 'true'"><xsl:value-of select="$green"/></xsl:when>
-                      <xsl:otherwise><xsl:value-of select="$red"/></xsl:otherwise>
-                    </xsl:choose>
-                  </xsl:attribute>
-                  <xsl:choose>
-                    <xsl:when test="@passed = 'true'">PASS</xsl:when>
-                    <xsl:otherwise>FAIL</xsl:otherwise>
-                  </xsl:choose>
-                </fo:block>
-              </fo:table-cell>
-            </fo:table-row>
-          </xsl:for-each>
-        </fo:table-body>
-      </fo:table>
-    </xsl:if>
 
     <!-- Check Events table: each event carrying checks must have fired -->
     <xsl:if test="at:check-events/at:check-event">
@@ -538,15 +570,23 @@
               </fo:table-cell>
               <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
                 <fo:block font-weight="bold">
-                  <xsl:attribute name="color">
-                    <xsl:choose>
-                      <xsl:when test="@passed = 'true'"><xsl:value-of select="$green"/></xsl:when>
-                      <xsl:otherwise><xsl:value-of select="$red"/></xsl:otherwise>
-                    </xsl:choose>
-                  </xsl:attribute>
+                  <!-- A fitted check is not shown in the pass colour -->
                   <xsl:choose>
+                    <xsl:when test="@passed != 'true' or @condition">
+                      <xsl:attribute name="color"><xsl:value-of select="$red"/></xsl:attribute>
+                    </xsl:when>
+                    <xsl:when test="not(@evidence = 'fitted')">
+                      <xsl:attribute name="color"><xsl:value-of select="$green"/></xsl:attribute>
+                    </xsl:when>
+                  </xsl:choose>
+                  <xsl:choose>
+                    <xsl:when test="@condition">condition not met</xsl:when>
                     <xsl:when test="@passed = 'true'">PASS</xsl:when>
                     <xsl:otherwise>FAIL</xsl:otherwise>
+                  </xsl:choose>
+                  <xsl:choose>
+                    <xsl:when test="@evidence = 'held-out'">, held out</xsl:when>
+                    <xsl:when test="@evidence">, <xsl:value-of select="@evidence"/></xsl:when>
                   </xsl:choose>
                 </fo:block>
               </fo:table-cell>
@@ -646,6 +686,89 @@
           </fo:table>
         </xsl:if>
       </xsl:for-each>
+    </xsl:if>
+
+    <xsl:if test="at:property-results/at:property or at:plots/at:plot">
+      <fo:block font-size="9pt" font-weight="bold" color="{$navy}"
+                margin-bottom="1mm" keep-with-next.within-page="always">
+        Regression against recordings
+      </fo:block>
+    </xsl:if>
+
+    <!-- Property results table (all properties) -->
+    <xsl:if test="at:property-results/at:property">
+      <fo:table table-layout="fixed" width="100%" border="0.5pt solid #999999"
+                margin-bottom="3mm">
+        <fo:table-column column-width="35%"/>
+        <fo:table-column column-width="13%"/>
+        <fo:table-column column-width="13%"/>
+        <fo:table-column column-width="13%"/>
+        <fo:table-column column-width="13%"/>
+        <fo:table-column column-width="13%"/>
+        <fo:table-header>
+          <fo:table-row background-color="{$navy}" color="white">
+            <fo:table-cell padding="2pt"><fo:block font-weight="bold">Property</fo:block></fo:table-cell>
+            <fo:table-cell padding="2pt"><fo:block font-weight="bold">Max Delta</fo:block></fo:table-cell>
+            <fo:table-cell padding="2pt"><fo:block font-weight="bold">Tol (abs)</fo:block></fo:table-cell>
+            <fo:table-cell padding="2pt"><fo:block font-weight="bold">Tol (rel)</fo:block></fo:table-cell>
+            <fo:table-cell padding="2pt"><fo:block font-weight="bold">Recording</fo:block></fo:table-cell>
+            <fo:table-cell padding="2pt"><fo:block font-weight="bold">Result</fo:block></fo:table-cell>
+          </fo:table-row>
+        </fo:table-header>
+        <fo:table-body>
+          <xsl:for-each select="at:property-results/at:property">
+            <fo:table-row>
+              <xsl:if test="position() mod 2 = 0">
+                <xsl:attribute name="background-color"><xsl:value-of select="$light-grey"/></xsl:attribute>
+              </xsl:if>
+              <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+                <fo:block font-size="7pt"><xsl:value-of select="@name"/></fo:block>
+              </fo:table-cell>
+              <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+                <fo:block><xsl:value-of select="@max-delta"/></fo:block>
+              </fo:table-cell>
+              <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+                <fo:block>
+                  <xsl:choose>
+                    <xsl:when test="@tol-abs"><xsl:value-of select="@tol-abs"/></xsl:when>
+                    <xsl:otherwise>—</xsl:otherwise>
+                  </xsl:choose>
+                </fo:block>
+              </fo:table-cell>
+              <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+                <fo:block>
+                  <xsl:choose>
+                    <xsl:when test="@tol-rel"><xsl:value-of select="@tol-rel"/></xsl:when>
+                    <xsl:otherwise>—</xsl:otherwise>
+                  </xsl:choose>
+                </fo:block>
+              </fo:table-cell>
+              <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+                <fo:block>
+                  <xsl:choose>
+                    <xsl:when test="@recording-at-max"><xsl:value-of select="@recording-at-max"/></xsl:when>
+                    <xsl:otherwise>—</xsl:otherwise>
+                  </xsl:choose>
+                </fo:block>
+              </fo:table-cell>
+              <fo:table-cell padding="2pt" border="0.5pt solid {$mid-grey}">
+                <fo:block font-weight="bold">
+                  <xsl:attribute name="color">
+                    <xsl:choose>
+                      <xsl:when test="@passed = 'true'"><xsl:value-of select="$green"/></xsl:when>
+                      <xsl:otherwise><xsl:value-of select="$red"/></xsl:otherwise>
+                    </xsl:choose>
+                  </xsl:attribute>
+                  <xsl:choose>
+                    <xsl:when test="@passed = 'true'">PASS</xsl:when>
+                    <xsl:otherwise>FAIL</xsl:otherwise>
+                  </xsl:choose>
+                </fo:block>
+              </fo:table-cell>
+            </fo:table-row>
+          </xsl:for-each>
+        </fo:table-body>
+      </fo:table>
     </xsl:if>
 
     <!-- Plots — titled, on same page as test if space allows -->
