@@ -2,7 +2,9 @@
 
 QTG (Qualification Test Guide)-style regression testing framework for JSBSim aircraft models built for acEFM. 
 
-Compares simulation output CSVs against known-good baselines using configurable tolerances, generates reports in text/XML/PDF formats with comparison plots.
+Compares simulation output CSVs against recordings of earlier runs using configurable tolerances, and generates reports in text/XML/PDF formats with comparison plots.
+
+A recording is the model's own output, kept in `validation-package/`. The `baseline` attribute of an `<output-file>` element names it.
 
 ## Running Tests
 
@@ -13,7 +15,7 @@ python run_validation.py --aircraft path/to/AircraftMod
 # Run a single test by name
 python run_validation.py --aircraft path/to/AircraftMod test_name
 
-# Promote output CSVs to become new baselines
+# Promote the output CSVs of a test to become its new recordings
 python run_validation.py --aircraft path/to/AircraftMod --promote test_name
 
 # Use the FlightGear path conventions and atmosphere instead of the DCS ones
@@ -36,14 +38,110 @@ Dependencies: `pandas`, `numpy`, `matplotlib`. PDF generation requires Apache FO
 `validation-package/tolerances.xml` defines tolerances only.
 Both files are required.
 
+### Classification
+
+The classification stamp on reports, console headings and PDFs is selected per
+test group, first match wins:
+
+1. `classification` attribute of the `<test-group>`
+2. `<classification>` element of the group's `test-definition.xml`
+3. `classification` attribute of `<autotest-suite>`
+4. `UNCLASSIFIED -- For Simulation Use Only`
+
+A report that covers several classifications (the summary, the text report, or
+a script directory shared by groups) lists each one, separated by ` / `.
+
+### Reference data
+
+Each group report lists the rows of its tests under "Validation against
+reference data", ahead of the per-test pages: held-out rows first, fitted rows
+under their own heading. Each row shows the figure, the value checked, what the
+model gave, its error and the limit. A fitted row that is inside its limit reads
+"within limit, fitted"; a failure inside `deviation_limit` reads "not met,
+declared", with the `known_deviation` text. The report, the summary page and the
+text report state how many figures are held out and how many of those are not
+met; rows with the same `figure` count once, and a row with an empty `figure`
+is its own. A marked check shows "held out" or "fitted" beside its result on the
+per-test pages and in the text report. The comparison with the recordings and
+its plots stand under "Regression against recordings".
+
+A check that asserts a reference figure is marked `ref="<id>"`. The root of
+`autotest.xml` names the CSV file, relative to `autotest/`, and a cut-off date:
+
+```xml
+<reference-data file="reference/performance.csv" cutoff="2020-01-01"/>
+```
+
+The CSV has one row per marked check, with these columns:
+
+`id,test,figure,manual_value,manual_unit,check_property,check_value,check_unit,derivation,limit,limit_basis,data_date,evidence,tests,known_deviation,deviation_limit,note`
+
+`figure`, `manual_unit`, `check_unit`, `tests`, `known_deviation`,
+`deviation_limit` and `note` may be empty. `data_date` is `YYYY-MM-DD` or `YYYY-MM`; a month counts as
+its last day. `evidence` is `fitted` or `held-out`.
+
+Before any test runs, on every run and over every test, the suite stops with
+exit code 2 when:
+
+- a row is dated on or after the cut-off
+- a marked check and its row differ: `property` and `check_property`, `value`
+  and `check_value`, `tol_abs` and `limit`, or the `unit` attribute (where the
+  check has one) and `check_unit`
+- a marked check has no `tol_abs`, or has a `tol_rel`
+- a row's `evidence` is empty or is neither `fitted` nor `held-out`
+- a `ref` has no row, a row has no check, an id is used twice, or a row's
+  `test` is not the test that carries the check
+- the node before a marked check, white space aside, is not a comment that
+  begins with `ref <id>:` for the id of that check
+
+The comment says where the figure comes from:
+
+```xml
+<!-- ref demo-speed: how the figure was read -->
+<check ref="demo-speed" property="test/speed-kts" value="300" tol_abs="3"/>
+```
+
+The runner reads no more of it than its start, and no comment reaches the
+results. The id of a marked check appears as `ref` on its result in the XML
+report.
+
+A marked check is evidence only if the condition it was measured at held. When a
+check without a `ref` in the same event fails or cannot be evaluated, each row
+marked in that event reads "condition not met", with the value of the model
+still shown, and its check says the same on the per-test page and in the text
+report. A marked check that JSBSim reports as an error, or whose value is not a
+number, reads "not evaluated". Neither is a pass or agreement, and a held-out
+figure with either counts as not met. A marked check inside a declared deviation
+shows as "FAIL, declared" in the text report.
+
+### Promote
+
+`--promote` runs the selected tests and copies the outputs of those that passed
+over their recordings, printing each one promoted or skipped with the reason. A
+test passes for promote when it ran to the end, every check event fired and no
+check failed, other than a declared deviation: a marked check whose row has
+`known_deviation` set (the reason, or `true`) and whose error is no larger than
+`deviation_limit`, in the unit of `check_value`. The comparison with the
+recording plays no part. The error is taken from the value JSBSim prints, so it
+is compared with `deviation_limit` at that printed precision.
+
+A test is protected when its `<data-source level="..."/>` is neither
+`predicted` nor `estimated` (which includes a missing one), or when it has a
+marked check. A protected test is promoted only when the command line gives its
+exact name; a whole-suite, group or prefix promote skips it with a warning.
+
 ### Tolerance Lookup Order (lowest → highest priority)
 
 1. Global `<default>` tolerance
-2. Global pattern-matched tolerance (fnmatch glob, e.g. `*velocities*`)
-3. Per-test `<default>` tolerance
-4. Per-test exact-match property tolerance
+2. Per-test `<default>` tolerance
+3. Global pattern-matched tolerance (fnmatch glob, e.g. `*velocities*`; first
+   match wins)
+4. Per-test property tolerance
 
-A property **passes** if `max_delta <= tol_abs` **OR** `max_delta / baseline_magnitude <= tol_rel` (either condition sufficient).
+A property entry or pattern written with the `fdm/jsbsim/` prefix applies as one
+written without it does.
+
+A property **passes** if `max_delta <= tol_abs` **OR** `max_delta / recording_magnitude <= tol_rel` (either condition sufficient).
 
 ## Architecture
 
@@ -54,7 +152,7 @@ Core data flow: **parse config → run JSBSim.exe → parse stdout → compare C
 Key classes:
 - `ToleranceSpec` — single property's abs/rel tolerance
 - `GlobalTolerances` — pattern-matched tolerance rules
-- `OutputFileSpec` — one output CSV vs its baseline
+- `OutputFileSpec` — one output CSV vs its recording
 - `TestSpec` — full test definition (script, output files, tolerances)
 - `ScriptCheckEvent` — an event in a runscript that carries `<check>` elements
 - `PropertyResult` / `CheckResult` / `CheckEventResult` / `TestResult` — comparison results
@@ -65,11 +163,11 @@ Key functions:
 - `run_test()` — executes JSBSim.exe via subprocess (300s timeout)
 - `parse_script_check_events()` / `match_check_events()` — the executed-checks assertion (see below)
 - `parse_testplane_output()` — regex parsing of stdout for initial conditions, events, and JSBSim `<check>` results
-- `check_property()` / `compare_csv()` — CSV column comparison against baselines
-- `generate_plots()` — matplotlib comparison plots (baseline vs output with tolerance bands)
+- `check_property()` / `compare_csv()` — CSV column comparison against recordings
+- `generate_plots()` — matplotlib comparison plots (recording vs output with tolerance bands)
 - `generate_xml_report()` / `generate_xml_summary()` — XML reports matching `schema/autotest-results.xsd`
 - `format_report()` — human-readable text report
-- `promote_baselines()` — copies output CSVs to validation-package/
+- `promote_decision()` / `promote_recordings()`: decides which outputs are copied to validation-package/, and copies them
 
 ### generate_pdf_reports.py
 
@@ -118,6 +216,15 @@ A `<check>` only runs when its event's `<condition>` becomes true. A run that di
 
 Unit tests for this live in `test_check_events.py`: `python -m unittest test_check_events`.
 
+## Failed and Partial Runs
+
+The output files and plots of the selected tests are deleted before each runs,
+and the XML report of each group is written whatever the results, so a report
+never shows an earlier run's result for one of them. A run that selects only
+some tests of a group replaces that group's report with those tests alone, and
+the report says so ("Partial run: 1 of 15 tests of this group"). A named run
+leaves `summary.xml` as it was.
+
 ## Exit Codes
 
 - 0 = all tests pass
@@ -137,5 +244,5 @@ AircraftMod/autotest/
 ├── output/                         # Generated: CSVs, plots, reports
 └── validation-package/
     ├── tolerances.xml              # Tolerance definitions
-    └── *.csv                       # Baseline CSVs
+    └── *.csv                       # Recordings
 ```

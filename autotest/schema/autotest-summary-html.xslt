@@ -33,6 +33,8 @@
                         letter-spacing: 1px; }
         .subtitle { text-align: center; margin-bottom: 4px; font-size: 16px; }
         .date { text-align: center; color: #666; font-size: 13px; margin-bottom: 16px; }
+        .classification { text-align: center; font-style: italic; font-size: 13px;
+                          margin-bottom: 16px; }
 
         .summary-bar { display: flex; gap: 16px; justify-content: center;
                        margin-bottom: 20px; padding: 10px 16px;
@@ -86,6 +88,12 @@
         </xsl:choose>
         <div class="subtitle"><xsl:value-of select="at:metadata/at:aircraft"/></div>
         <div class="date"><xsl:value-of select="at:metadata/at:date"/></div>
+        <div class="classification"><xsl:value-of select="at:metadata/at:classification"/></div>
+        <xsl:if test="at:metadata/at:held-out">
+          <div class="date">
+            <xsl:value-of select="at:metadata/at:held-out"/>
+          </div>
+        </xsl:if>
 
         <div class="summary-bar">
           <div>
